@@ -1,0 +1,6 @@
+requests==2.32.3
+python-dotenv==1.0.1
+google-genai==0.3.0
+pillow==10.4.0
+pydantic==2.9.2
+playwright==1.47.0
