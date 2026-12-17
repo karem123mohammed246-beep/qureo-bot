@@ -5,16 +5,8 @@
 البوت يمسح الرسالة فوراً، يسجّل الدخول في متصفح حقيقي، ويحل الأسئلة والتمارين
 خطوة بخطوة بموديل رؤية، ويرجع بالنتيجة.
 
-التشغيل:
-    pip install -r requirements.txt
-    playwright install chromium
-    cp .env.example .env     # حط BOT_TOKEN و GEMINI_API_KEY
-    python bot.py
-
-أمان:
-- الباسورد بيتستخدم في الذاكرة بس، ومش بيتكتب على القرص ولا في اللوجز.
-- رسالة الباسورد بتتمسح من الشات فوراً بعد قراءتها.
-- الأفضل إنك تغيّر باسورد الحساب بعد الحل.
+يعمل إما دائماً (RUN_SECONDS=0) أو في نوبة محددة (مثلاً RUN_SECONDS=3000)
+وهو الوضع المستخدم على GitHub Actions: ساعة كل ساعة.
 """
 from __future__ import annotations
 
@@ -40,6 +32,7 @@ HEADLESS = os.getenv("HEADLESS", "true").lower() != "false"
 MAX_STEPS = int(os.getenv("MAX_STEPS", "260"))
 STEP_PAUSE = float(os.getenv("STEP_PAUSE", "2.0"))
 LOGIN_URL = os.getenv("LOGIN_URL", "https://me-portal.qureo.education")
+RUN_SECONDS = int(os.getenv("RUN_SECONDS", "0"))
 VIEWPORT = {"width": 1280, "height": 720}
 API = f"https://api.telegram.org/bot{TOKEN}"
 
@@ -110,7 +103,6 @@ def login(page, login_id: str, password: str) -> None:
     page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=45_000)
     time.sleep(1.5)
 
-    # البوابة فيها اختيار "Go to Learning Login"
     try:
         btn = page.get_by_text("Go to Learning Login", exact=False)
         if btn.count() > 0 and btn.first.is_visible():
@@ -202,7 +194,7 @@ def on_message(msg: dict) -> None:
     mid = msg["message_id"]
 
     if chat_id != msg["from"]["id"]:
-        return  # يعمل في الخاص بس
+        return
 
     if text.startswith("/start") or text.startswith("/help"):
         say(
@@ -237,7 +229,7 @@ def on_message(msg: dict) -> None:
         return
 
     login_id, password = parts[0], parts[1]
-    delete_message(chat_id, mid)  # امسح رسالة الباسورد فوراً
+    delete_message(chat_id, mid)
     say(chat_id, f"بدأت على الحساب {login_id}… هبعتلك أول ما أخلص.")
 
     def runner() -> None:
@@ -254,16 +246,17 @@ def on_message(msg: dict) -> None:
 
 def main() -> None:
     if not TOKEN or not API_KEY:
-        raise SystemExit("حط BOT_TOKEN و GEMINI_API_KEY في .env")
+        raise SystemExit("حط BOT_TOKEN و GEMINI_API_KEY في .env أو في Secrets")
 
     me = tg("getMe")
     print("Bot:", me.get("result", {}).get("username"))
+    started = time.time()
     offset = 0
     while True:
         try:
             r = requests.get(
                 f"{API}/getUpdates",
-                params={"offset": offset, "timeout": 30},
+                params={"offset": offset, "timeout": 25, "limit": 20},
                 timeout=45,
             ).json()
             for upd in r.get("result", []):
@@ -273,6 +266,9 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001
             print("poll error:", exc)
             time.sleep(3)
+        if RUN_SECONDS and time.time() - started > RUN_SECONDS:
+            print("run window finished")
+            break
 
 
 if __name__ == "__main__":
